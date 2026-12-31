@@ -57,8 +57,8 @@ class MailboxContentImage(  # pyright: ignore[reportIncompatibleVariableOverride
         # Photos are fetched lazily, on the first HA request per event, and held
         # until a newer event arrives — polling every mailbox for a picture
         # nobody is looking at would be a lot of traffic for nothing.
-        self._cached_event_id: str | None = None
-        self._cached_image: bytes | None = None
+        self._photo_event_id: str | None = None
+        self._photo: bytes | None = None
 
     @property
     @override
@@ -82,8 +82,8 @@ class MailboxContentImage(  # pyright: ignore[reportIncompatibleVariableOverride
         event = self._last_event()
         if event is None or event.photo_url is None:
             return None
-        if event.id == self._cached_event_id:
-            return self._cached_image
+        if event.id == self._photo_event_id:
+            return self._photo
         try:
             image = await self.coordinator.client.fetch_photo(event.photo_url)
         except SecurpostApiError as err:
@@ -94,8 +94,8 @@ class MailboxContentImage(  # pyright: ignore[reportIncompatibleVariableOverride
         # Not cached: the photo can become available after its event.
         if image is None:
             return None
-        self._cached_event_id = event.id
-        self._cached_image = image
+        self._photo_event_id = event.id
+        self._photo = image
         return image
 
     def _last_event(self) -> MailboxEvent | None:
