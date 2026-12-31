@@ -20,8 +20,8 @@
         "title": "Reconnect Securpost",
         "description": "Your Securpost session has expired. Sign in again to reconnect.",
         "data": {
-          "email": "Email",
-          "password": "Password"
+          "email": "[%key:component::securpost_app::config::step::user::data::email%]",
+          "password": "[%key:component::securpost_app::config::step::user::data::password%]"
         }
       }
     },
