@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-custom-ff6d10" alt="HACS custom repository"></a>
+  <a href="https://www.home-assistant.io/integrations/marketplace/#custom-repositories"><img src="https://img.shields.io/badge/Marketplace-custom-ff6d10" alt="Marketplace custom repository"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.5.4%2B-18bcf2" alt="Home Assistant 2026.5.4 or later">
   <a href="https://github.com/carsso/ha-securpost-community/actions/workflows/validate.yml"><img src="https://github.com/carsso/ha-securpost-community/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
@@ -51,13 +51,16 @@ one to tell them apart.
 
 ## Install
 
-You need Home Assistant 2026.5.4 or later and [HACS](https://hacs.xyz).
+The integration installs from the
+[Marketplace](https://www.home-assistant.io/integrations/marketplace/), built
+into Home Assistant since 2026.11. It is not in the catalog, so the Marketplace
+asks you to connect a GitHub account to add it.
 
-1. Add the repository to HACS, then click **Download**.
+1. Open the repository in the Marketplace and select **Install**.
 
-   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=carsso&repository=ha-securpost-community&category=integration)
+   [![Open in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=carsso&repository=ha-securpost-community&category=integration)
 
-2. Restart Home Assistant.
+2. Restart Home Assistant if it asks you to.
 3. Add the integration and sign in with your Securpost email and password. If
    your account uses two-factor authentication, you are asked for the code.
 
@@ -72,10 +75,20 @@ Your mailboxes are added on their own, including any you pair later.
 <details>
 <summary>The buttons don't work?</summary>
 
-In HACS, open **⋮ → Custom repositories**, paste
-`https://github.com/carsso/ha-securpost-community` and pick the
-**Integration** type. Download Securpost Community, restart, then go to
-**Settings → Devices & services → Add integration** and search for it.
+Go to **Settings → Marketplace**, select **Add from link** and enter
+`carsso/ha-securpost-community`. Open Securpost Community in the list and
+install it. Then go to **Settings → Devices & services → Add integration** and
+search for it.
+
+</details>
+
+<details>
+<summary>Home Assistant older than 2026.11?</summary>
+
+The integration works from Home Assistant 2026.5.4. Without the Marketplace,
+install it with [HACS](https://hacs.xyz): open **⋮ → Custom repositories**, paste
+`https://github.com/carsso/ha-securpost-community` and pick the **Integration**
+type. HACS installs move to the Marketplace on their own when you upgrade.
 
 </details>
 
