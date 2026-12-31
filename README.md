@@ -267,14 +267,18 @@ links masked.
 
 ## Development
 
-With Home Assistant installed in your environment:
+With Python 3.14, in a virtual environment:
 
 ```console
-python3 tests/test_app_api.py
+pip install pytest-homeassistant pytest-cov ruff
+pytest --cov
+ruff check . && ruff format .
 ```
 
-The tests run against a mock that mirrors the live API, including its rule that
-a POST carrying a session cookie must present a trusted `Origin` header.
+The tests load the integration in a real Home Assistant, against a fake Securpost
+API that follows the live one's rules. For example, a POST carrying a session
+cookie must present a trusted `Origin` header. CI runs them on the latest Home
+Assistant and on the oldest supported version.
 
 To release, change `version` in `manifest.json` and push to `main`. Once the
 checks pass, the workflow creates the tag and the GitHub release. A version like

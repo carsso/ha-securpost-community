@@ -106,9 +106,7 @@ class SecurpostAuth:
 
     async def verify_two_factor(self, code: str, mode: TwoFactorMode) -> None:
         """Submit the second factor and complete the session."""
-        path = (
-            VERIFY_OTP_PATH if mode is TwoFactorMode.EMAIL_OTP else VERIFY_TOTP_PATH
-        )
+        path = VERIFY_OTP_PATH if mode is TwoFactorMode.EMAIL_OTP else VERIFY_TOTP_PATH
         try:
             await self._post(path, {"code": code, "trustDevice": True})
         except SecurpostAuthError as err:
@@ -142,9 +140,7 @@ class SecurpostAuth:
             return TwoFactorMode.TOTP
         return TwoFactorMode.EMAIL_OTP
 
-    async def _post(
-        self, path: str, body: Mapping[str, Any]
-    ) -> Mapping[str, Any]:
+    async def _post(self, path: str, body: Mapping[str, Any]) -> Mapping[str, Any]:
         return await self._request("POST", path, body)
 
     async def _request(

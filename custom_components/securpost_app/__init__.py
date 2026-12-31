@@ -98,7 +98,7 @@ async def _ensure_session(
         outcome = await auth.sign_in(email, password, probe_two_factor=False)
         if isinstance(outcome, TwoFactorRequired):
             msg = "Two-factor confirmation is required to sign in again"
-            raise SecurpostAuthError(msg)
+            raise SecurpostAuthError(msg) from None
         cookie = auth.session_cookie
         if cookie is not None:
             store_cookie(*cookie)

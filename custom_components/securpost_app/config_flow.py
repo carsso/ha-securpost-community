@@ -104,9 +104,7 @@ class SecurpostConfigFlow(ConfigFlow, domain=DOMAIN):
         """Ask for the password again and mint a fresh session."""
         schema = REAUTH_SCHEMA if self._email else USER_SCHEMA
         if user_input is None:
-            return self.async_show_form(
-                step_id="reauth_confirm", data_schema=schema
-            )
+            return self.async_show_form(step_id="reauth_confirm", data_schema=schema)
         self._email = user_input.get(CONF_EMAIL, self._email)
         self._password = user_input[CONF_PASSWORD]
         return await self._attempt_sign_in(step_id="reauth_confirm", schema=schema)
