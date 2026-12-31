@@ -441,6 +441,23 @@ async def fired_events(*polls: list[int] | None) -> list[list[str]]:
     return fired
 
 
+async def test_recovery_with_event() -> None:
+    from custom_components.securpost_app.event import MailboxEventEntity
+
+    event = _parse_device(DEVICES["userDevices"][0]).last_event
+    coordinator = MagicMock(last_update_success=True)
+    coordinator.data = SecurpostCoordinatorData(
+        devices={"dev-1": _parse_device(DEVICES["userDevices"][0])},
+        new_events={"dev-1": [event]})
+    entity = MailboxEventEntity(coordinator, "dev-1")
+    calls: list[str] = []
+    entity.async_write_ha_state = lambda: calls.append("write")
+    entity._trigger_event = lambda *_: calls.append("event")
+    entity._handle_coordinator_update()
+    check("the entity leaves unavailable before an event fires",
+          calls[:3] == ["write", "event", "write"])
+
+
 async def test_event_firing() -> None:
     check("events from before the start stay silent",
           await fired_events([2, 1], [2, 1]) == [[], []])
@@ -499,7 +516,7 @@ async def test_config_flow() -> None:
 async def main() -> int:
     for suite in (test_auth, test_two_factor, test_devices, test_image,
                   test_diagnostics, test_history_replay, test_event_firing,
-                  test_config_flow):
+                  test_recovery_with_event, test_config_flow):
         print(f"\n--- {suite.__name__} ---")
         await suite()
     print(f"\n{passed} passed, {failed} failed")

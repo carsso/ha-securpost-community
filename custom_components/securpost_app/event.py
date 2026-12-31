@@ -66,6 +66,8 @@ class MailboxEventEntity(  # pyright: ignore[reportIncompatibleVariableOverride]
     def _handle_coordinator_update(self) -> None:
         # A failed poll also notifies listeners, with the previous poll's `new_events`.
         if self.coordinator.last_update_success:
+            # Leave `unavailable` first: triggers ignore an event coming from it.
+            self.async_write_ha_state()
             for event in self.coordinator.data.new_events.get(self._device_id, ()):
                 self._trigger_event(
                     event.device_state.value.lower(), _attributes(event)
