@@ -50,6 +50,10 @@ class SecurpostApi(Protocol):
         """Return the current snapshot of every visible device."""
         ...
 
+    async def raw_devices(self) -> Any:  # noqa: ANN401  # decoded JSON is untyped
+        """Return the devices payload as sent, for diagnostics."""
+        ...
+
     async def list_history(self, device_id: str) -> list[MailboxEvent]:
         """Return one device's recent events, newest first."""
         ...
@@ -81,12 +85,16 @@ class SecurpostAppClient:
 
     async def list_devices(self) -> list[Device]:
         """Return the current snapshot of every visible device."""
-        raw = await self._get_json(DEVICES_PATH)
+        raw = await self.raw_devices()
         try:
             return [_parse_device(item) for item in _items(raw, "userDevices")]
         except (KeyError, TypeError, ValueError) as err:
             msg = f"Malformed devices payload: {err}"
             raise SecurpostApiError(msg) from err
+
+    async def raw_devices(self) -> Any:  # noqa: ANN401  # decoded JSON is untyped
+        """Return the devices payload as sent, for diagnostics."""
+        return await self._get_json(DEVICES_PATH)
 
     async def list_history(self, device_id: str) -> list[MailboxEvent]:
         """Return one device's recent events, newest first."""
@@ -206,4 +214,5 @@ def _parse_event(raw: Mapping[str, Any]) -> MailboxEvent:
         device_content=DeviceContent(content) if content is not None else None,
         created_at=datetime.fromisoformat(raw["createdAt"]),
         photo_url=image.get("url"),
+        photo_resolution=image.get("resolution"),
     )

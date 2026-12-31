@@ -67,6 +67,15 @@ class MailboxContentImage(  # pyright: ignore[reportIncompatibleVariableOverride
         event = self._last_event()
         return event.created_at if event is not None else None
 
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, str] | None:  # pyright: ignore[reportIncompatibleVariableOverride]
+        """Carry the raw API resolution of the current photo."""
+        event = self._last_event()
+        if event is None or event.photo_url is None or event.photo_resolution is None:
+            return None
+        return {"resolution": event.photo_resolution}
+
     @override
     async def async_image(self) -> bytes | None:
         """Return the photo bytes for the latest event, or None when there is none."""
@@ -81,6 +90,9 @@ class MailboxContentImage(  # pyright: ignore[reportIncompatibleVariableOverride
             _LOGGER.debug(
                 "No photo for event %s on device %s: %s", event.id, self._device_id, err
             )
+            return None
+        # Not cached: the photo can become available after its event.
+        if image is None:
             return None
         self._cached_event_id = event.id
         self._cached_image = image

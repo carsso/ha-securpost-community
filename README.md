@@ -220,7 +220,11 @@ actions:
 
 Securpost only serves photos to Premium subscribers. Without a subscription,
 the image entity exists but stays empty. Each photo is downloaded the first
-time Home Assistant displays it, then cached until the next event.
+time Home Assistant displays it, then cached until the next event. If it isn't
+ready yet, Home Assistant asks again the next time it displays the entity.
+
+The mailbox sometimes sends a reduced photo so the notification gets through.
+The `resolution` attribute of the image entity is then `LOW`.
 
 ### Updates
 
@@ -243,6 +247,10 @@ You can connect one Securpost account per Home Assistant instance.
 [Open an issue](https://github.com/carsso/ha-securpost-community/issues) here,
 even if you are not sure which integration is at fault. Securpost cannot help
 with this one.
+
+Attach the diagnostics file from the integration's menu in Home Assistant. It
+holds what the Securpost API returns, with names, addresses, emails, ids and
+links masked.
 
 ## Development
 

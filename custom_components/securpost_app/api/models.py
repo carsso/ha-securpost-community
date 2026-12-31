@@ -51,6 +51,8 @@ class MailboxEvent:
     # Set only for Premium accounts, and only on events the device photographed.
     # The devices snapshot may omit it even when the history entry carries one.
     photo_url: str | None = None
+    # "LOW" when the mailbox sent a reduced photo to get the notification out.
+    photo_resolution: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

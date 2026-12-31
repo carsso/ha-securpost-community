@@ -15,7 +15,7 @@ import datetime
 import json
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 # Home Assistant aliases httpx, which fails if httpx was imported first.
 import homeassistant.core  # noqa: F401
@@ -226,24 +226,27 @@ async def test_devices() -> None:
         check("content parsed", device.last_event.device_content is DeviceContent.LETTER)
         check("photo url comes with the snapshot",
               device.last_event.photo_url == "/media/photos/ev-9.jpg")
+        check("photo resolution parsed", device.last_event.photo_resolution == "HIGH")
         check("photo fetched", await api.fetch_photo(device.last_event.photo_url) == b"\xff\xd8JPEG")
 
     free = _parse_device(FREE_DEVICE)
     check("free account has no photo url", free.last_event.photo_url is None)
+    check("free account has no photo resolution", free.last_event.photo_resolution is None)
     check("free account still reports battery", free.battery.level == 55)
 
 
 WHEN = datetime.datetime(2026, 9, 8, 10, 11, 12, tzinfo=datetime.UTC)
 
 
-def _device(event_id: str) -> Device:
+def _device(event_id: str, resolution: str | None = None) -> Device:
     return Device(id="dev-1", name="Front door", available_batch_count=1,
                   disconnected=False, battery=Battery(level=90.0, low=False),
                   last_event=MailboxEvent(id=event_id, trigger=Trigger.DETECTION,
                                           device_state=DeviceState.MAILBOX_CLOSED,
                                           device_content=DeviceContent.LETTER,
                                           created_at=WHEN,
-                                          photo_url=f"/media/{event_id}.jpg"))
+                                          photo_url=f"/media/{event_id}.jpg",
+                                          photo_resolution=resolution))
 
 
 class _Photos:
@@ -253,6 +256,12 @@ class _Photos:
     async def fetch_photo(self, url: str) -> bytes:
         self.calls.append(url)
         return b"JPEG"
+
+
+class _Late(_Photos):
+    async def fetch_photo(self, url: str) -> bytes | None:
+        self.calls.append(url)
+        return None if len(self.calls) == 1 else b"JPEG"
 
 
 class _Broken(_Photos):
@@ -278,12 +287,24 @@ async def test_image() -> None:
     await entity.async_image()
     check("a new event refetches", photos.calls[-1] == "/media/ev-10.jpg")
 
+    late = coordinator.client = _Late()
+    coordinator.data = SecurpostCoordinatorData(devices={"dev-1": _device("ev-late")})
+    check("a photo not ready yet reads as empty", await entity.async_image() is None)
+    check("a late photo shows up for the same event", await entity.async_image() == b"JPEG")
+    await entity.async_image()
+    check("a late photo is cached once received", len(late.calls) == 2)
+
+    check("no resolution, no attribute", entity.extra_state_attributes is None)
+    coordinator.data = SecurpostCoordinatorData(devices={"dev-1": _device("ev-low", "LOW")})
+    check("resolution is exposed", entity.extra_state_attributes == {"resolution": "LOW"})
+
     coordinator.client = _Broken()
     coordinator.data = SecurpostCoordinatorData(devices={"dev-1": _device("ev-11")})
     check("a refused photo reads as empty", await entity.async_image() is None)
 
     coordinator.data = SecurpostCoordinatorData(devices={})
     check("an unpaired mailbox reads as empty", await entity.async_image() is None)
+    check("an unpaired mailbox has no resolution", entity.extra_state_attributes is None)
 
 
 async def test_diagnostics() -> None:
@@ -351,6 +372,44 @@ async def test_diagnostics() -> None:
     coordinator.data = SecurpostCoordinatorData(devices={})
     check("unpaired mailbox leaves the flags unknown",
           (link.is_on, low.is_on, premium.is_on) == (None, None, None))
+
+
+async def test_diagnostics_dump() -> None:
+    from custom_components.securpost_app.diagnostics import (
+        REDACTED,
+        async_get_config_entry_diagnostics,
+        redact,
+    )
+
+    async with client() as http:
+        auth = SecurpostAuth(http)
+        await auth.sign_in("a@b.c", "good")
+        entry = MagicMock()
+        entry.runtime_data.client = SecurpostAppClient(http, auth)
+        dump = await async_get_config_entry_diagnostics(MagicMock(), entry)
+    device = dump["devices"]["userDevices"][0]
+    text = json.dumps(dump)
+    leaks = ("dev-1", "Front door", "ABC123", "example.com", "ev-9", "/media")
+    check("the dump masks personal values", not any(leak in text for leak in leaks))
+    check("the dump keeps enums, dates and numbers",
+          device["lastHistory"]["trigger"] == "DETECTION"
+          and device["lastHistory"]["createdAt"] == "2026-09-08T10:11:12+00:00"
+          and device["lastHistory"]["battery"] == {"level": 87, "low": False})
+
+    masked = redact({"onboardingActions": [{"type": "INSTALL_ANTENNA"}],
+                     "location": {"latitude": 48.85}, "ownerUser": {"lastName": "DOE"},
+                     "newField": "12 rue Exemple", "phone": "0600000000",
+                     "code": "20260908", "name": None})
+    check("unknown fields keep their name, not their text", masked == {
+        "onboardingActions": [{"type": "INSTALL_ANTENNA"}],
+        "location": REDACTED, "ownerUser": REDACTED, "newField": REDACTED,
+        "phone": REDACTED, "code": REDACTED, "name": None})
+
+    entry.runtime_data.client = MagicMock()
+    entry.runtime_data.client.raw_devices = AsyncMock(side_effect=SecurpostApiError("secret"))
+    check("an API failure is reported without its text",
+          await async_get_config_entry_diagnostics(MagicMock(), entry)
+          == {"error": "SecurpostApiError"})
 
 
 async def test_history_replay() -> None:
@@ -515,7 +574,7 @@ async def test_config_flow() -> None:
 
 async def main() -> int:
     for suite in (test_auth, test_two_factor, test_devices, test_image,
-                  test_diagnostics, test_history_replay, test_event_firing,
+                  test_diagnostics, test_diagnostics_dump, test_history_replay, test_event_firing,
                   test_recovery_with_event, test_config_flow):
         print(f"\n--- {suite.__name__} ---")
         await suite()
