@@ -108,6 +108,21 @@ async def test_event_attributes(
     }.items() <= attributes.items()
 
 
+async def test_values_added_to_the_api_read_as_unknown(
+    hass: HomeAssistant, loaded: MockConfigEntry, securpost: FakeSecurpost
+) -> None:
+    new = event(10, trigger="NEW", deviceState="NEW", deviceContent="NEW")
+    securpost.history.insert(0, new)
+    await loaded.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    attributes = hass.states.get(ENTITY).attributes
+    assert attributes["event_type"] == "unknown"
+    for name in ("trigger", "device_state", "device_content"):
+        assert attributes[name] == "UNKNOWN"
+    assert hass.states.get("sensor.front_door_mailbox_content").state == "unknown"
+    assert hass.states.get("sensor.front_door_packages_awaiting").state == "2"
+
+
 async def test_outage_keeps_the_last_event(
     hass: HomeAssistant,
     loaded: MockConfigEntry,

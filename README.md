@@ -223,7 +223,7 @@ actions:
 |---|---|
 | `event_type` | `mailbox_closed`, `mailbox_open`, `unknown` |
 | `device_state` | `MAILBOX_CLOSED`, `MAILBOX_OPEN`, `UNKNOWN` |
-| `trigger` | `DETECTION`, `DEVICE_INIT` |
+| `trigger` | `DETECTION`, `DEVICE_INIT`, `UNKNOWN` |
 | `device_content` | `LETTER`, `PARCEL`, `EMPTY`, `UNKNOWN` or `null` |
 | `id`, `created_at` | The event's id and timestamp |
 

@@ -9,20 +9,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, override
 
 if TYPE_CHECKING:
     from datetime import datetime
 
 
-class Trigger(StrEnum):
+class _ApiEnum(StrEnum):
+    """Reads values the API adds later as UNKNOWN, instead of failing every poll."""
+
+    @classmethod
+    @override
+    def _missing_(cls, value: object) -> Self:
+        return cls["UNKNOWN"]
+
+
+class Trigger(_ApiEnum):
     """What caused the device to emit an event."""
 
     DETECTION = "DETECTION"
     DEVICE_INIT = "DEVICE_INIT"
+    UNKNOWN = "UNKNOWN"
 
 
-class DeviceState(StrEnum):
+class DeviceState(_ApiEnum):
     """Physical state of the mailbox when the event fired."""
 
     MAILBOX_OPEN = "MAILBOX_OPEN"
@@ -30,7 +40,7 @@ class DeviceState(StrEnum):
     UNKNOWN = "UNKNOWN"
 
 
-class DeviceContent(StrEnum):
+class DeviceContent(_ApiEnum):
     """What the device detected inside the mailbox."""
 
     LETTER = "LETTER"
