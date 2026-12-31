@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
+# Home Assistant aliases httpx, which fails if httpx was imported first.
+import homeassistant.core  # noqa: F401
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -369,18 +371,19 @@ async def test_history_replay() -> None:
         entry = MagicMock()
         entry.entry_id = "entry"
         coordinator = SecurpostDataCoordinator(MagicMock(), api, entry)
-        device = _parse_device(DEVICES["userDevices"][0])
+        newest = _parse_device(DEVICES["userDevices"][0]).last_event
+        ev_7 = history[-1].created_at
 
-        missed = await coordinator._events_since(device, "ev-7")
+        missed = await coordinator._events_since("dev-1", newest, ev_7)
         check("missed events replay oldest first",
               [e.id for e in missed] == ["ev-8", "ev-9"])
 
-        missed = await coordinator._events_since(device, "ev-0")
-        check("an event off the page falls back to the newest",
-              [e.id for e in missed] == ["ev-9"])
+        missed = await coordinator._events_since("dev-1", history[1], ev_7)
+        check("an event newer than the snapshot waits for the next poll",
+              [e.id for e in missed] == ["ev-8"])
 
         state["history_broken"] = True
-        missed = await coordinator._events_since(device, "ev-7")
+        missed = await coordinator._events_since("dev-1", newest, ev_7)
         check("unreadable history falls back to the newest",
               [e.id for e in missed] == ["ev-9"])
         state.pop("history_broken")
@@ -395,6 +398,64 @@ async def test_history_replay() -> None:
               coordinator.update_interval.total_seconds() == MAX_BACKOFF_SECONDS)
         coordinator._reset_interval()
         check("a good poll restores the cadence", coordinator.update_interval == base)
+
+
+class ScriptedApi:
+    """Serves whatever history the test sets, newest first; None fails the poll."""
+
+    history: list[MailboxEvent] | None = None
+
+    async def list_devices(self) -> list[Device]:
+        if self.history is None:
+            raise SecurpostApiError("down")
+        last_event = self.history[0] if self.history else None
+        return [Device("dev-1", "Box", 0, False, Battery(80, False), last_event)]
+
+    async def list_history(self, device_id: str) -> list[MailboxEvent]:
+        return self.history or []
+
+
+async def fired_events(*polls: list[int] | None) -> list[list[str]]:
+    """Run one poll per item and return the event ids each of them fired."""
+    from custom_components.securpost_app.coordinator import SecurpostDataCoordinator
+    from custom_components.securpost_app.event import MailboxEventEntity
+
+    start = datetime.datetime(2026, 9, 8, tzinfo=datetime.UTC)
+    api = ScriptedApi()
+    coordinator = SecurpostDataCoordinator(MagicMock(), api, MagicMock())
+    entity = None
+    fired: list[list[str]] = []
+    for numbers in polls:
+        api.history = None if numbers is None else [
+            MailboxEvent(f"ev-{n}", Trigger.DETECTION, DeviceState.MAILBOX_CLOSED,
+                         DeviceContent.LETTER, start + datetime.timedelta(hours=n))
+            for n in numbers
+        ]
+        fired.append([])
+        await coordinator.async_refresh()
+        if entity is None:
+            entity = MailboxEventEntity(coordinator, "dev-1")
+            entity.async_write_ha_state = lambda: None
+            entity._trigger_event = lambda _, attrs: fired[-1].append(attrs["id"])
+            coordinator.async_add_listener(entity._handle_coordinator_update)
+    return fired
+
+
+async def test_event_firing() -> None:
+    check("events from before the start stay silent",
+          await fired_events([2, 1], [2, 1]) == [[], []])
+    check("a failed poll does not replay the last events",
+          await fired_events([1], [3, 2, 1], None, [3, 2, 1])
+          == [[], ["ev-2", "ev-3"], [], []])
+    check("deleting the latest entry fires nothing",
+          await fired_events([2, 1], [1], [1]) == [[], [], []])
+    check("events after a deleted entry all fire",
+          await fired_events([2, 1], [4, 3, 1]) == [[], ["ev-3", "ev-4"]])
+    check("a mailbox's first event fires",
+          await fired_events([], [1]) == [[], ["ev-1"]])
+    check("a long backlog is capped at ten",
+          await fired_events([0], list(range(15, -1, -1)))
+          == [[], [f"ev-{n}" for n in range(6, 16)]])
 
 
 async def test_config_flow() -> None:
@@ -437,7 +498,8 @@ async def test_config_flow() -> None:
 
 async def main() -> int:
     for suite in (test_auth, test_two_factor, test_devices, test_image,
-                  test_diagnostics, test_history_replay, test_config_flow):
+                  test_diagnostics, test_history_replay, test_event_firing,
+                  test_config_flow):
         print(f"\n--- {suite.__name__} ---")
         await suite()
     print(f"\n{passed} passed, {failed} failed")

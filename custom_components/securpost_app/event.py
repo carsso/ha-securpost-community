@@ -64,9 +64,13 @@ class MailboxEventEntity(  # pyright: ignore[reportIncompatibleVariableOverride]
     @callback
     @override
     def _handle_coordinator_update(self) -> None:
-        for event in self.coordinator.data.new_events.get(self._device_id, ()):
-            self._trigger_event(event.device_state.value.lower(), _attributes(event))
-            # Each event needs its own state write, otherwise a burst collapses
-            # into one and automations only ever see the last one.
-            self.async_write_ha_state()
+        # A failed poll also notifies listeners, with the previous poll's `new_events`.
+        if self.coordinator.last_update_success:
+            for event in self.coordinator.data.new_events.get(self._device_id, ()):
+                self._trigger_event(
+                    event.device_state.value.lower(), _attributes(event)
+                )
+                # Each event needs its own state write, otherwise a burst collapses
+                # into one and automations only ever see the last one.
+                self.async_write_ha_state()
         super()._handle_coordinator_update()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, final, override
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from .api.models import Device, MailboxEvent
 
 _LOGGER = logging.getLogger(__name__)
+
+_BEFORE_ANY_EVENT = datetime.min.replace(tzinfo=UTC)
 
 # Cap on how many missed events one device may replay in a single cycle, so a
 # long outage cannot flood automations with a backlog.
@@ -64,11 +66,9 @@ class SecurpostDataCoordinator(DataUpdateCoordinator[SecurpostCoordinatorData]):
             update_interval=timedelta(seconds=DEFAULT_POLL_INTERVAL_SECONDS),
         )
         self.client: SecurpostApi = client
-        # Per-device "last seen" event id. On each poll, a device whose `lastEvent.id`
-        # differs from what we recorded has produced a new event since the previous cycle.
         # Devices appearing for the first time are recorded silently — HA-restart must
         # not replay stale events with "now" timestamps.
-        self._last_event_ids: dict[str, str] = {}
+        self._last_event_dates: dict[str, datetime] = {}
 
     @override
     async def _async_update_data(self) -> SecurpostCoordinatorData:
@@ -90,18 +90,23 @@ class SecurpostDataCoordinator(DataUpdateCoordinator[SecurpostCoordinatorData]):
         for device in devices:
             devices_by_id[device.id] = device
             if device.last_event is None:
+                self._last_event_dates.setdefault(device.id, _BEFORE_ANY_EVENT)
                 continue
-            prev_event_id = self._last_event_ids.get(device.id)
-            self._last_event_ids[device.id] = device.last_event.id
-            if prev_event_id is None or prev_event_id == device.last_event.id:
-                continue
-            new_events[device.id] = await self._events_since(device, prev_event_id)
+            created_at = device.last_event.created_at
+            since = self._last_event_dates.setdefault(device.id, created_at)
+            # Deleting the latest history entry makes `lastHistory` go back to an
+            # older one, so only a later date means a new event.
+            if created_at > since:
+                self._last_event_dates[device.id] = created_at
+                new_events[device.id] = await self._events_since(
+                    device.id, device.last_event, since
+                )
 
-        # Drop ids of devices that disappeared from the snapshot. Without this an
+        # Drop dates of devices that disappeared from the snapshot. Without this an
         # unpaired-then-repaired mailbox would skip its cold-start replay guard.
-        self._last_event_ids = {
-            device_id: event_id
-            for device_id, event_id in self._last_event_ids.items()
+        self._last_event_dates = {
+            device_id: created_at
+            for device_id, created_at in self._last_event_dates.items()
             if device_id in devices_by_id
         }
 
@@ -109,37 +114,27 @@ class SecurpostDataCoordinator(DataUpdateCoordinator[SecurpostCoordinatorData]):
         return SecurpostCoordinatorData(devices=devices_by_id, new_events=new_events)
 
     async def _events_since(
-        self, device: Device, prev_event_id: str
+        self, device_id: str, newest: MailboxEvent, since: datetime
     ) -> list[MailboxEvent]:
-        """Return the events this device produced since `prev_event_id`.
+        """Return the events a device produced after `since`, up to `newest`.
 
         The devices snapshot only carries the newest event, so two deliveries
         between two polls would lose one. History fills that gap; if it cannot
-        be read, or the previous event has already fallen off the first page,
-        fall back to replaying the newest event alone.
+        be read, fall back to replaying the newest event alone.
         """
-        assert device.last_event is not None  # noqa: S101  # caller checked
         try:
-            history = await self.client.list_history(device.id)
+            history = await self.client.list_history(device_id)
         except SecurpostApiError as err:
-            _LOGGER.debug("History unavailable for %s: %s", device.id, err)
-            return [device.last_event]
+            _LOGGER.debug("History unavailable for %s: %s", device_id, err)
+            return [newest]
 
-        missed: list[MailboxEvent] = []
-        for event in history:
-            if event.id == prev_event_id:
-                break
-            missed.append(event)
-        else:
-            _LOGGER.debug(
-                "Event %s is no longer in %s's history; replaying only the newest",
-                prev_event_id,
-                device.id,
-            )
-            return [device.last_event]
-
-        missed.reverse()
-        return missed[-MAX_REPLAYED_EVENTS:]
+        # An event newer than the snapshot is left for the next poll to report.
+        missed = [
+            event
+            for event in reversed(history)
+            if since < event.created_at < newest.created_at
+        ]
+        return [*missed, newest][-MAX_REPLAYED_EVENTS:]
 
     def _apply_backoff(self) -> None:
         """Slow the poll down after a 429 rather than retrying at the same rate."""
