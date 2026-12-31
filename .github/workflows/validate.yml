@@ -31,3 +31,52 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: home-assistant/actions/hassfest@master
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install homeassistant
+      - run: python tests/test_app_api.py
+
+  # Publishes the version in manifest.json, unless it is already tagged.
+  release:
+    needs: [hacs, hassfest, tests]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Release a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          version="$(jq -r .version custom_components/securpost_app/manifest.json)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(b[0-9]+)?$ ]]; then
+            echo "::error::Not a releasable version: $version"
+            exit 1
+          fi
+          tag="v$version"
+
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "$tag already exists, nothing to release"
+            exit 0
+          fi
+
+          # Not --generate-notes: it only lists pull requests.
+          previous="$(git describe --tags --abbrev=0 2> /dev/null || true)"
+          git log --no-merges --pretty='* %s (%h)' "${previous:+$previous..}HEAD" > "$RUNNER_TEMP/notes.md"
+
+          flags=()
+          if [[ "$version" == *b* ]]; then flags+=(--prerelease); fi
+
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"

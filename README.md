@@ -263,6 +263,10 @@ python3 tests/test_app_api.py
 The tests run against a mock that mirrors the live API, including its rule that
 a POST carrying a session cookie must present a trusted `Origin` header.
 
+To release, change `version` in `manifest.json` and push to `main`. Once the
+checks pass, the workflow creates the tag and the GitHub release. A version like
+`2.1.0b1` is published as a pre-release. Any other push releases nothing.
+
 ## License
 
 MIT, see [LICENSE](./LICENSE).
