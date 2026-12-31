@@ -1,4 +1,4 @@
-# Securpost — your connected mailbox in Home Assistant (app API)
+# Securpost Community: your connected mailbox in Home Assistant
 
 Securpost turns your letterbox into a connected mailbox: real-time alerts
 when a letter or parcel is dropped in, no subscription, 4G out of the box.

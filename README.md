@@ -1,154 +1,248 @@
-# Securpost for Home Assistant (app API)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/carsso/ha-securpost-community/main/custom_components/securpost_app/brand/icon.png" alt="" width="110">
+</p>
 
-Fork of [NovleeSAS/securpost-integration-ha](https://github.com/NovleeSAS/securpost-integration-ha)
-that signs in with your Securpost account instead of OAuth, so it can also show
-the mailbox content photos that Premium subscribers get in the mobile app. See
-[upstream issue #2](https://github.com/NovleeSAS/securpost-integration-ha/issues/2).
+<h1 align="center">Securpost Community</h1>
 
-> Unofficial: this fork is not made, endorsed or supported by Securpost. The
-> Securpost name and logo belong to Securpost.
+<p align="center">
+  Unofficial Home Assistant integration for Securpost mailboxes, with photos of what's inside.
+</p>
 
-It uses its own `securpost_app` domain, so it installs alongside upstream
-rather than replacing it. With both set up you get two devices per mailbox and
-Home Assistant suffixes the duplicate entity IDs (`..._2`) — worth renaming the
-devices so you can tell them apart.
+<p align="center">
+  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-custom-ff6d10" alt="HACS custom repository"></a>
+  <img src="https://img.shields.io/badge/Home%20Assistant-2026.5.4%2B-18bcf2" alt="Home Assistant 2026.5.4 or later">
+  <a href="https://github.com/carsso/ha-securpost-community/actions/workflows/validate.yml"><img src="https://github.com/carsso/ha-securpost-community/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
+</p>
 
-Connect your Securpost smart mailbox to Home Assistant. You get the current
-mailbox contents, the number of deliveries waiting, and an event you can use to
-trigger automations when mail arrives.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/carsso/ha-securpost-community/main/docs/images/dashboard-dark.webp">
+    <img src="https://raw.githubusercontent.com/carsso/ha-securpost-community/main/docs/images/dashboard-light.webp" alt="Dashboard card with the mailbox photo, its content, the number of deliveries waiting and the battery level" width="480">
+  </picture>
+</p>
 
-## Entities
+<p align="center"><sub>Screenshots use demo data, and the mailbox photo is an illustration.</sub></p>
 
-Every mailbox shows up as a Home Assistant device with eleven entities:
+> [!NOTE]
+> This is an unofficial fork of
+> [Securpost's own integration](https://github.com/NovleeSAS/securpost-integration-ha).
+> Securpost does not make, endorse or support it. The Securpost name and logo
+> belong to Securpost.
 
-- `sensor.<name>_mailbox_content` — what was last detected: Letter, Parcel,
-  Empty or Unknown (translated to your HA language). It keeps its value across
-  restarts, so you can put it on a dashboard card.
-- `sensor.<name>_packages_awaiting` — how many deliveries are waiting to be
-  picked up.
-- `event.<name>_mailbox_event` — fires on each new mailbox event. Use this in
-  automations. The attributes are described [below](#event-attributes).
-- `image.<name>_mailbox_content_photo` — the photo taken for the latest event.
-  See [Content photos](#content-photos).
+## Which integration do you need?
 
-Plus seven diagnostic entities, hidden by default under the device page:
+The official integration connects through OAuth, which gives no access to the
+content photos ([issue #2](https://github.com/NovleeSAS/securpost-integration-ha/issues/2)).
+This one signs in like the mobile app does, so it can read more.
 
-- `sensor.<name>_battery` — battery level in percent.
-- `binary_sensor.<name>_battery_low` — the mailbox's own low-battery warning,
-  which is more trustworthy than a threshold on the percentage.
-- `binary_sensor.<name>_connection` — whether the mailbox is still reporting.
-- `binary_sensor.<name>_securpost_premium` — whether this mailbox has an active
-  subscription, which is what decides if the photo entity ever holds anything.
-- `binary_sensor.<name>_email_notifications` and
-  `binary_sensor.<name>_push_notifications` — whether Securpost notifies you by
-  email and in the app. The email entity carries the configured recipients in a
-  `recipients` attribute, so those addresses land in your recorder database.
-- `sensor.<name>_reminder_interval` — how many days Securpost waits before
-  reminding you that mail is still waiting.
+| | Official | Community |
+|---|:---:|:---:|
+| Mailbox content and deliveries waiting | ✅ | ✅ |
+| Event for automations | ✅ | ✅ |
+| Content photos (Securpost Premium) | ❌ | ✅ |
+| Battery, connection and notification settings | ❌ | ✅ |
+| Every event when several land between two polls | ❌ | ✅ |
+| Sign-in | OAuth | Email and password, stored in Home Assistant |
+| API | Published for integrations | The mobile app's, which can change without notice |
 
-These four mirror what you set in the mobile app and are read-only. Writing
-them back means a `PUT` on the whole device object, and getting that body wrong
-would silently drop your recipient list, so the integration does not try.
-
-Battery telemetry rides on the events, not on the device, so both battery
-entities show the level at the mailbox's last wake-up and stay unknown until it
-has sent one event.
-
-You sign in with your Securpost account — the same email and password as the
-mobile app — because the photos are only served on the app's own API. The
-credentials are stored in the config entry so the session can be renewed
-without prompting; like any HA config entry, that means in plain text under
-`.storage/core.config_entries`. If the session is ever rejected, HA asks you to
-sign in again. One Securpost account per Home Assistant instance, polled once a
-minute — and if the API rate-limits the integration, it backs off up to 15
-minutes rather than retrying at the same rate.
-
-> This uses the Securpost app API, which is not a published interface and can
-> change without notice. The narrower OAuth API the upstream integration uses
-> carries no photos.
+You can run both side by side. You then get two devices per mailbox, so rename
+one to tell them apart.
 
 ## Install
 
 You need Home Assistant 2026.5.4 or later and [HACS](https://hacs.xyz).
 
-Fastest way:
+1. Add the repository to HACS, then click **Download**.
 
-1. [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=carsso&repository=securpost-integration-ha-app-unofficial&category=integration)
-   then click **Download**.
+   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=carsso&repository=ha-securpost-community&category=integration)
+
 2. Restart Home Assistant.
-3. [![Add Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=securpost_app),
-   or go to **Settings → Devices & Services → Add Integration** and search for
-   Securpost (app API).
-4. Enter your Securpost email and password, and the verification code if your
-   account uses two-factor authentication. Your mailboxes are added on their
-   own — you can connect before pairing any mailbox; its entities appear
-   automatically once it is paired.
+3. Add the integration and sign in with your Securpost email and password. If
+   your account uses two-factor authentication, you are asked for the code.
 
-If the badges don't work, add the repo by hand: in HACS open
-**Integrations → ⋮ → Custom repositories**, paste
-`https://github.com/carsso/securpost-integration-ha-app-unofficial`, pick the
-**Integration** category, then download Securpost and restart. Set it up from
-**Settings → Devices & Services** as above.
+   [![Add Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=securpost_app)
 
-## Event attributes
+<p align="center">
+  <img src="https://raw.githubusercontent.com/carsso/ha-securpost-community/main/docs/images/sign-in.webp" alt="Sign-in dialog asking for the Securpost email and password" width="420">
+</p>
 
-`event.<name>_mailbox_event` mirrors the API. Its state (`event_type`) is the
-mailbox state lowercased, and each event carries these attributes:
+Your mailboxes are added on their own, including any you pair later.
 
-- `event_type`: `mailbox_closed`, `mailbox_open` or `unknown`
-- `device_state`: `MAILBOX_CLOSED`, `MAILBOX_OPEN` or `UNKNOWN`
-- `trigger`: `DETECTION` or `DEVICE_INIT`
-- `device_content`: `LETTER`, `PARCEL`, `EMPTY`, `UNKNOWN` or `null`
-- `id` and `created_at`: the event's id and timestamp
+<details>
+<summary>The buttons don't work?</summary>
 
-For dashboards use `sensor.<name>_mailbox_content` instead. The event only
-updates when something happens, while the sensor always holds the current value
-and persists across restarts.
+In HACS, open **⋮ → Custom repositories**, paste
+`https://github.com/carsso/ha-securpost-community` and pick the
+**Integration** type. Download Securpost Community, restart, then go to
+**Settings → Devices & services → Add integration** and search for it.
 
-If several events land between two polls, all of them fire, oldest first — the
-devices snapshot only carries the newest one, so the history endpoint fills the
-gap. At most ten are replayed per mailbox per cycle. Events from before Home
-Assistant started are never replayed: they would arrive with a "now" timestamp
-and trigger automations for mail you collected hours ago.
+</details>
 
-## Content photos
+## Entities
 
-Securpost photographs the mailbox contents on each delivery and serves that
-photo to Securpost Premium subscribers. `image.<name>_mailbox_content_photo`
-carries the picture for the mailbox's most recent event.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/carsso/ha-securpost-community/main/docs/images/device.webp" alt="Device page of a mailbox with all its entities" width="420">
+</p>
 
-Without a Premium subscription the entity exists but stays empty — the API
-returns no photo, which is not treated as an error.
+Each mailbox is a device. For one called "Front door":
 
-The image is fetched lazily, the first time Home Assistant renders it after a
-new event, and then cached until the next event. Putting it on a dashboard you
-rarely open costs nothing.
+| Entity | What it tells you |
+|---|---|
+| `sensor.front_door_mailbox_content` | Last thing detected: letter, parcel, empty or unknown |
+| `sensor.front_door_packages_awaiting` | Deliveries waiting to be picked up |
+| `event.front_door_mailbox_event` | Fires on each mailbox event, for [automations](#automations) |
+| `image.front_door_mailbox_content_photo` | [Photo](#content-photos) taken for the latest event |
 
-## Example automation
+And seven diagnostic entities:
+
+| Entity | What it tells you |
+|---|---|
+| `sensor.front_door_battery` | Battery level at the mailbox's last wake-up |
+| `binary_sensor.front_door_battery_low` | The mailbox's own low-battery warning |
+| `binary_sensor.front_door_connection` | Whether the mailbox is still reporting |
+| `binary_sensor.front_door_securpost_premium` | Whether this mailbox has an active subscription |
+| `binary_sensor.front_door_email_notifications` | Whether Securpost emails you, with the addresses in `recipients` |
+| `binary_sensor.front_door_push_notifications` | Whether Securpost notifies you in its app |
+| `sensor.front_door_reminder_interval` | Days before Securpost reminds you about waiting mail |
+
+The notification settings are read-only: change them in the Securpost app.
+The addresses in `recipients` end up in your recorder database.
+
+## Dashboard
+
+The card at the top of this page uses only built-in cards:
 
 ```yaml
-trigger:
-  - platform: state
+type: vertical-stack
+cards:
+  - type: picture-entity
+    entity: image.front_door_mailbox_content_photo
+    show_name: false
+    show_state: false
+  - type: grid
+    columns: 3
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.front_door_mailbox_content
+        name: Content
+        color: orange
+        vertical: true
+      - type: tile
+        entity: sensor.front_door_packages_awaiting
+        name: Waiting
+        color: orange
+        vertical: true
+      - type: tile
+        entity: sensor.front_door_battery
+        name: Battery
+        color: green
+        vertical: true
+```
+
+## Automations
+
+Get a notification with the photo when mail arrives:
+
+```yaml
+alias: Mail arrived
+mode: queued
+triggers:
+  - trigger: state
     entity_id: event.front_door_mailbox_event
-condition:
-  - "{{ trigger.to_state.attributes.event_type == 'mailbox_closed' }}"
-  - "{{ trigger.to_state.attributes.device_content == 'LETTER' }}"
-action:
-  - service: notify.mobile_app
+    not_from: unavailable
+conditions:
+  - "{{ trigger.to_state.attributes.device_content in ['LETTER', 'PARCEL'] }}"
+actions:
+  - action: notify.mobile_app_your_phone
     data:
-      title: "Mail arrived"
-      message: "A letter was just dropped in your mailbox"
+      title: You've got mail
+      message: "New {{ trigger.to_state.attributes.device_content | lower }} in the mailbox"
       data:
         image: /api/image_proxy/image.front_door_mailbox_content_photo
 ```
 
+Keep `not_from: unavailable`: without it, you get the last notification again
+each time the connection to Securpost comes back.
+
+<details>
+<summary>Evening reminder if nobody emptied the mailbox</summary>
+
+```yaml
+alias: Mail still waiting
+triggers:
+  - trigger: time
+    at: "19:00:00"
+conditions:
+  - condition: numeric_state
+    entity_id: sensor.front_door_packages_awaiting
+    above: 0
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      message: "{{ states('sensor.front_door_packages_awaiting') }} waiting in the mailbox"
+```
+
+</details>
+
+<details>
+<summary>Low battery warning</summary>
+
+```yaml
+alias: Mailbox battery low
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.front_door_battery_low
+    from: "off"
+    to: "on"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      message: "Mailbox battery is at {{ states('sensor.front_door_battery') }}%"
+```
+
+</details>
+
+### Event attributes
+
+| Attribute | Values |
+|---|---|
+| `event_type` | `mailbox_closed`, `mailbox_open`, `unknown` |
+| `device_state` | `MAILBOX_CLOSED`, `MAILBOX_OPEN`, `UNKNOWN` |
+| `trigger` | `DETECTION`, `DEVICE_INIT` |
+| `device_content` | `LETTER`, `PARCEL`, `EMPTY`, `UNKNOWN` or `null` |
+| `id`, `created_at` | The event's id and timestamp |
+
+## Good to know
+
+### Content photos
+
+Securpost only serves photos to Premium subscribers. Without a subscription,
+the image entity exists but stays empty. Each photo is downloaded the first
+time Home Assistant displays it, then cached until the next event.
+
+### Updates
+
+Securpost is polled once a minute, or as little as every 15 minutes if it
+rate-limits the integration. When several events land between two polls, they
+all fire, oldest first, up to ten per mailbox. Events from before Home
+Assistant started never fire.
+
+### Your credentials
+
+Home Assistant keeps your Securpost email and password so it can renew the
+session without asking you. Like for any integration, they are stored in plain
+text in `.storage/core.config_entries`. If Securpost rejects the session, Home
+Assistant asks you to sign in again.
+
+You can connect one Securpost account per Home Assistant instance.
+
 ## Support
 
-Open an issue at
-<https://github.com/carsso/securpost-integration-ha-app-unofficial/issues>.
-
-Anything that is not about the account sign-in or the photos probably belongs
-upstream instead.
+[Open an issue](https://github.com/carsso/ha-securpost-community/issues) here,
+even if you are not sure which integration is at fault. Securpost cannot help
+with this one.
 
 ## Development
 
